@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<!--
+PRACTICE LEDGER
+==========================================================
+SETUP
+1. Create a Firebase project.
+2. Enable Realtime Database.
+3. Enable Anonymous Authentication.
+4. Replace firebaseConfig below.
+5. Database Rules:
+
+{
+  "rules": {
+    ".read":"auth != null",
+    ".write":"auth != null"
+  }
+}
+
+6. Deploy this single file on Vercel or any static host.
+7. To add trackers edit TRACKERS and SKILLS only.
+
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Practice Ledger</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+:root{
+--bg:#0d1117;
+--panel:#111827;
+--card:#161b22;
+--accent:#ffb000;
+--accent2:#00d9a5;
+--text:#f7f7f7;
+--muted:#9ca3af;
+}
+*{box-sizing:border-box}
+body{
+margin:0;
+font-family:"Space Grotesk",sans-serif;
+background:
+radial-gradient(circle at top,#1b2534,#0d1117 60%);
+color:var(--text);
+}
+header{
+padding:24px;
+border-bottom:2px solid var(--accent);
+position:sticky;
+top:0;
+backdrop-filter:blur(10px);
+background:#0d1117dd;
+z-index:5;
+}
+h1{
+font-family:"Bebas Neue";
+letter-spacing:2px;
+font-size:48px;
+margin:0;
+}
+#tabs{
+display:flex;
+gap:12px;
+overflow:auto;
+padding:16px;
+}
+.tab{
+padding:10px 18px;
+border:2px solid var(--accent);
+cursor:pointer;
+border-radius:999px;
+white-space:nowrap;
+}
+.tab.active{
+background:var(--accent);
+color:#111;
+font-weight:bold;
+}
+.grid{
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+gap:18px;
+padding:18px;
+}
+.card{
+background:var(--card);
+border:2px solid #222;
+padding:18px;
+border-radius:20px;
+animation:pop .45s;
+}
+@keyframes pop{
+from{transform:translateY(20px);opacity:0}
+to{transform:none;opacity:1}
+}
+button{
+cursor:pointer;
+background:var(--accent);
+border:none;
+padding:12px;
+border-radius:12px;
+font-weight:bold;
+min-height:44px;
+}
+button:hover{transform:scale(1.03)}
+#log{padding:18px}
+.entry{
+padding:14px;
+background:var(--panel);
+margin-bottom:10px;
+border-left:4px solid var(--accent2);
+display:flex;
+justify-content:space-between;
+gap:10px;
+flex-wrap:wrap;
+}
+dialog{
+border:none;
+border-radius:18px;
+padding:24px;
+background:#10151d;
+color:white;
+max-width:420px;
+width:95%;
+}
+dialog::backdrop{background:#0008}
+input,textarea,select{
+width:100%;
+padding:10px;
+margin:8px 0 16px;
+background:#1d2430;
+border:1px solid #333;
+color:white;
+border-radius:10px;
+}
+svg.spark{width:100%;height:40px}
+.loader{text-align:center;padding:40px}
+@media(max-width:600px){
+h1{font-size:36px}
+}
+</style>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+</head>
+<body>
+
+<header>
+<h1>PRACTICE LEDGER</h1>
+<div>Total Sessions: <span id="total">0</span></div>
+</header>
+
+<div id="tabs"></div>
+<div class="grid" id="cards"></div>
+<div id="log"><div class="loader">Connecting to Firebase…</div></div>
+
+<dialog id="modal">
+<h2>Add Session</h2>
+<label>Date</label>
+<input type="date" id="date">
+<label>Score <span id="scoreLabel">5</span></label>
+<input id="score" type="range" min="1" max="10" value="5">
+<label>Notes</label>
+<textarea id="note"></textarea>
+<button id="saveBtn">Save</button>
+</dialog>
+
+<script>
+const TRACKERS=[
+{id:"communication",name:"Communication",icon:"🗣️"}
+];
+
+const SKILLS={
+communication:[
+{id:"interview",name:"Interview Prep"},
+{id:"storytelling",name:"Storytelling"},
+{id:"explaining",name:"Explaining Topics"},
+{id:"english",name:"English"}
+]
+};
+
+const firebaseConfig={
+apiKey:"YOUR_API_KEY",
+authDomain:"YOUR_PROJECT.firebaseapp.com",
+databaseURL:"https://YOUR_PROJECT-default-rtdb.firebaseio.com",
+projectId:"YOUR_PROJECT",
+appId:"YOUR_APP_ID"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+let entries=[];
+let tracker="communication";
+let skill=null;
+
+const db=firebase.database().ref("entries");
+
+firebase.auth().signInAnonymously()
+.then(()=>{
+db.on("value",snap=>{
+entries=[];
+snap.forEach(c=>{
+entries.push({id:c.key,...c.val()});
+});
+render();
+});
+})
+.catch(console.error);
+
+const tabs=document.getElementById("tabs");
+const cards=document.getElementById("cards");
+const log=document.getElementById("log");
+
+TRACKERS.forEach(t=>{
+const b=document.createElement("div");
+b.className="tab";
+b.textContent=t.icon+" "+t.name;
+if(t.id===tracker)b.classList.add("active");
+b.onclick=()=>{
+tracker=t.id;
+document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+b.classList.add("active");
+render();
+}
+tabs.appendChild(b);
+});
+
+function spark(scores){
+if(scores.length<2)return "";
+const max=10,min=1,w=100,h=35;
+const pts=scores.map((v,i)=>{
+const x=i*(w/(scores.length-1));
+const y=h-((v-min)/(max-min))*h;
+return x+","+y;
+}).join(" ");
+return `<svg class='spark' viewBox='0 0 ${w} ${h}'><polyline fill='none' stroke='#00d9a5' stroke-width='3' points='${pts}'/></svg>`;
+}
+
+function render(){
+document.getElementById("total").textContent=entries.length;
+cards.innerHTML="";
+const list=SKILLS[tracker];
+list.forEach(s=>{
+const arr=entries.filter(e=>e.skillId===s.id&&e.trackerId===tracker).sort((a,b)=>a.date.localeCompare(b.date));
+const avg=arr.length?(arr.reduce((x,y)=>x+y.score,0)/arr.length).toFixed(1):"-";
+const last=arr.at(-1);
+const c=document.createElement("div");
+c.className="card";
+c.innerHTML=`
+<h3>${s.name}</h3>
+<p>Sessions: ${arr.length}</p>
+<p>Average: ${avg}</p>
+${spark(arr.slice(-10).map(x=>x.score))}
+<p>${last?last.note.slice(0,60):"No notes yet."}</p>
+<button>Add Session</button>`;
+c.querySelector("button").onclick=()=>openModal(s.id);
+cards.appendChild(c);
+});
+
+const filtered=skill?entries.filter(e=>e.skillId===skill):entries;
+log.innerHTML="";
+filtered.sort((a,b)=>b.date.localeCompare(a.date)).forEach(e=>{
+const d=document.createElement("div");
+d.className="entry";
+d.innerHTML=`
+<div>
+<b>${e.date}</b><br>
+${e.skillId} • ${e.score}/10<br>
+${e.note}
+</div>
+<button>Delete</button>`;
+d.querySelector("button").onclick=()=>{
+db.child(e.id).remove().catch(console.error);
+};
+log.appendChild(d);
+});
+}
+
+const modal=document.getElementById("modal");
+let currentSkill="";
+function openModal(id){
+currentSkill=id;
+date.value=new Date().toISOString().slice(0,10);
+score.value=5;
+scoreLabel.textContent=5;
+note.value="";
+modal.showModal();
+}
+score.oninput=()=>scoreLabel.textContent=score.value;
+
+saveBtn.onclick=()=>{
+db.push({
+trackerId:tracker,
+skillId:currentSkill,
+date:date.value,
+score:Number(score.value),
+note:note.value
+}).then(()=>modal.close()).catch(console.error);
+};
+</script>
+</body>
+</html>

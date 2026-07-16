@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+====================================================================================
+PRACTICE LEDGER - SETUP INSTRUCTIONS
+====================================================================================
+
+This is a self-contained, production-grade web application using Firebase Realtime Database.
+Follow these steps to deploy and start tracking your skills.
+
+1. FIREBASE SETUP
+   a) Go to the Firebase Console (https://console.firebase.google.com/) and create a new project.
+   b) In the left sidebar, go to Build > Authentication. Click "Get Started".
+   c) Go to the "Sign-in method" tab, enable "Anonymous", and save.
+   d) In the left sidebar, go to Build > Realtime Database. Click "Create Database".
+      Start in "Test Mode" initially to bypass prompt, but we will secure it immediately.
+   e) Go to the "Rules" tab of your Realtime Database and paste this exact JSON:
+      {
+        "rules": {
+          ".read": "auth != null",
+          ".write": "auth != null"
+        }
+      }
+      Click "Publish".
+
+2. CONNECTING THIS APP
+   a) In the Firebase Console, go to Project Overview (click the gear icon > Project settings).
+   b) Scroll down to "Your apps" and click the Web icon (</>) to register a web app.
+   c) Copy the `firebaseConfig` object provided by Firebase.
+   d) Scroll down to the <script> section in THIS file and replace the placeholder
+      `firebaseConfig` with your actual config.
+
+3. SCALING & ADDING NEW TRACKERS
+   a) To add a new tracker in the future (e.g., "CS Core"), simply edit the `TRACKERS` 
+      array and `SKILLS` object at the top of the <script> block.
+   b) Example:
+      const TRACKERS = [
+        { id: 'communication', name: 'Communication', icon: '🗣️' },
+        { id: 'cs-core', name: 'CS Core', icon: '🧠' } // <-- Added this line
+      ];
+      const SKILLS = {
+        'communication': [ ... ],
+        'cs-core': [ // <-- Added this block
+          { id: 'os', name: 'Operating Systems' },
+          { id: 'dbms', name: 'DBMS' }
+        ]
+      };
+   c) The UI, navigation, routing, and filtering will automatically adapt. No HTML or 
+      logic changes are required.
+
+4. DEPLOYMENT (Vercel)
+   a) Save this file as `index.html` inside a folder (e.g., `practice-ledger`).
+   b) Go to vercel.com and log in.
+   c) Click "Add New..." > "Project".
+   d) At the bottom, look for "Drag and Drop" or simply upload the folder containing 
+      your `index.html`. Alternatively, push the folder to a GitHub repo and import it.
+   e) Vercel will instantly host it with a secure HTTPS URL.
+
+====================================================================================
+-->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Practice Ledger // SYS.TRK</title>
+
+    <!-- Distinctive Google Fonts for a Neon-Noir / Cyberpunk Data Terminal Aesthetic -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,400;0,600;0,700;1,400&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            /* Neon-Noir Color Palette */
+            --bg-base: #060608;
+            --bg-panel: #0d0d12;
+            --bg-panel-hover: #15151c;
+            
+            --text-main: #e0e0e0;
+            --text-dim: #7a7a8c;
+            
+            --accent-cyan: #00f3ff;
+            --accent-magenta: #ff00e6;
+            --accent-yellow: #ffe600;
+            --accent-red: #ff3366;
+
+            --border-glow: 0 0 8px rgba(0, 243, 255, 0.4);
+            --border-glow-magenta: 0 0 8px rgba(255, 0, 230, 0.4);
+
+            --font-display: 'Chakra Petch', sans-serif;
+            --font-mono: 'Space Mono', monospace;
+
+            --layout-gap: 1.5rem;
+            --border-radius: 0; /* Brutalist sharp corners */
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            font-family: var(--font-mono);
+            line-height: 1.5;
+            min-height: 100vh;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            background-image: 
+                linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px);
+            background-size: 30px 30px;
+        }
+
+        /* Scanline Overlay */
+        body::after {
+            content: " ";
+            display: block;
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 999;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        h1, h2, h3, h4 {
+            font-family: var(--font-display);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin: 0;
+        }
+
+        button {
+            font-family: var(--font-display);
+            cursor: pointer;
+            border: none;
+            background: none;
+            color: inherit;
+            outline: none;
+            text-transform: uppercase;
+        }
+
+        /* Layout */
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: var(--layout-gap);
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: var(--layout-gap);
+            position: relative;
+            z-index: 10;
+        }
+
+        /* Header & Tally */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            border-bottom: 1px solid var(--accent-cyan);
+            padding-bottom: 1rem;
+            position: relative;
+        }
+
+        .logo-area h1 {
+            font-size: 2rem;
+            color: var(--accent-cyan);
+            text-shadow: 0 0 5px var(--accent-cyan);
+            line-height: 1;
+        }
+        .logo-area .sys-status {
+            font-size: 0.75rem;
+            color: var(--accent-magenta);
+            animation: blink 2s infinite;
+        }
+
+        .global-tally-container {
+            text-align: right;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+        }
+        .global-tally-label {
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            margin-bottom: 4px;
+        }
+        .tally-marks {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            justify-content: flex-end;
+            max-width: 200px;
+        }
+        .tally-group {
+            width: 20px;
+            height: 24px;
+        }
+        .tally-group line {
+            stroke: var(--accent-yellow);
+            stroke-width: 2;
+            stroke-linecap: square;
+        }
+
+        /* Navigation */
+        .tracker-nav {
+            display: flex;
+            gap: 1rem;
+            overflow-x: auto;
+            scrollbar-width: none; /* Firefox */
+            padding-bottom: 0.5rem;
+        }
+        .tracker-nav::-webkit-scrollbar { display: none; } /* Chrome */
+        
+        .nav-btn {
+            padding: 0.5rem 1.5rem;
+            border: 1px solid var(--text-dim);
+            color: var(--text-dim);
+            font-size: 1.1rem;
+            font-weight: 600;
+            white-space: nowrap;
+            transition: all 0.3s ease;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+            position: relative;
+        }
+        .nav-btn:hover {
+            color: var(--accent-cyan);
+            border-color: var(--accent-cyan);
+        }
+        .nav-btn.active {
+            background-color: rgba(0, 243, 255, 0.1);
+            color: var(--accent-cyan);
+            border-color: var(--accent-cyan);
+            box-shadow: inset var(--border-glow);
+        }
+        .nav-btn.active::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 4px; height: 100%;
+            background-color: var(--accent-cyan);
+        }
+
+        /* Dashboard Grid */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: var(--layout-gap);
+        }
+
+        .skill-card {
+            background-color: var(--bg-panel);
+            border: 1px solid #2a2a35;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            position: relative;
+            clip-path: polygon(0 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%);
+            transition: transform 0.2s, box-shadow 0.2s;
+            animation: slideUpFade 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+        }
+        .skill-card:hover {
+            border-color: var(--accent-magenta);
+            box-shadow: inset var(--border-glow-magenta);
+            transform: translateY(-2px);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        .card-title {
+            font-size: 1.2rem;
+            color: #fff;
+        }
+        .card-stats {
+            text-align: right;
+            display: flex;
+            flex-direction: column;
+        }
+        .stat-value {
+            font-size: 1.5rem;
+            font-family: var(--font-display);
+            font-weight: 700;
+            color: var(--accent-cyan);
+            line-height: 1;
+        }
+        .stat-label {
+            font-size: 0.65rem;
+            color: var(--text-dim);
+        }
+
+        .sparkline-container {
+            height: 40px;
+            width: 100%;
+            border-bottom: 1px dashed #2a2a35;
+            display: flex;
+            align-items: flex-end;
+        }
+        .sparkline {
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+        }
+        .sparkline polyline {
+            fill: none;
+            stroke: var(--accent-magenta);
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            filter: drop-shadow(0 0 2px var(--accent-magenta));
+        }
+        .sparkline circle {
+            fill: var(--bg-panel);
+            stroke: var(--accent-cyan);
+            stroke-width: 2;
+        }
+
+        .last-note {
+            font-size: 0.8rem;
+            color: var(--text-dim);
+            min-height: 2.4em;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            border-left: 2px solid #2a2a35;
+            padding-left: 8px;
+        }
+
+        .add-btn {
+            background-color: transparent;
+            border: 1px solid var(--accent-cyan);
+            color: var(--accent-cyan);
+            padding: 0.75rem;
+            font-weight: 700;
+            text-align: center;
+            transition: all 0.2s;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+        .add-btn:hover, .add-btn:active {
+            background-color: var(--accent-cyan);
+            color: var(--bg-base);
+            box-shadow: 0 0 10px var(--accent-cyan);
+        }
+
+        /* Log Section */
+        .log-section {
+            margin-top: 2rem;
+            background-color: var(--bg-panel);
+            border: 1px solid #2a2a35;
+            padding: 1.5rem;
+        }
+        .log-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            border-bottom: 1px solid #2a2a35;
+            padding-bottom: 0.5rem;
+        }
+        .filter-select {
+            background: transparent;
+            color: var(--accent-cyan);
+            border: 1px solid var(--accent-cyan);
+            padding: 0.5rem;
+            font-family: var(--font-mono);
+            outline: none;
+            cursor: pointer;
+        }
+        .filter-select option {
+            background-color: var(--bg-base);
+            color: var(--text-main);
+        }
+
+        .log-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            max-height: 400px;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+        /* Custom Scrollbar */
+        .log-list::-webkit-scrollbar { width: 6px; }
+        .log-list::-webkit-scrollbar-track { background: #1a1a24; }
+        .log-list::-webkit-scrollbar-thumb { background: var(--accent-cyan); }
+
+        .log-entry {
+            display: grid;
+            grid-template-columns: auto auto 1fr auto;
+            gap: 1rem;
+            align-items: center;
+            padding: 0.75rem;
+            background: rgba(255,255,255,0.02);
+            border-left: 2px solid var(--text-dim);
+            transition: border-color 0.2s;
+        }
+        .log-entry:hover {
+            border-left-color: var(--accent-yellow);
+            background: rgba(255,255,255,0.05);
+        }
+        .log-date { font-size: 0.8rem; color: var(--text-dim); white-space: nowrap;}
+        .log-score {
+            font-family: var(--font-display);
+            color: var(--accent-magenta);
+            font-weight: bold;
+            font-size: 1.2rem;
+            width: 30px;
+            text-align: center;
+        }
+        .log-note-text { font-size: 0.9rem; }
+        .log-skill-tag {
+            font-size: 0.7rem;
+            background: #2a2a35;
+            padding: 2px 6px;
+            border-radius: 2px;
+            color: var(--accent-cyan);
+            margin-right: 8px;
+        }
+        .delete-btn {
+            color: var(--text-dim);
+            font-size: 1.2rem;
+            min-width: 44px;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: color 0.2s;
+        }
+        .delete-btn:hover { color: var(--accent-red); text-shadow: 0 0 5px var(--accent-red); }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(6, 6, 8, 0.85);
+            backdrop-filter: blur(4px);
+            z-index: 2000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .modal-overlay.active {
+            display: flex;
+            opacity: 1;
+        }
+        .modal-content {
+            background-color: var(--bg-base);
+            border: 1px solid var(--accent-cyan);
+            box-shadow: 0 0 20px rgba(0,243,255,0.1);
+            width: 100%;
+            max-width: 450px;
+            padding: 2rem;
+            clip-path: polygon(0 0, 100% 0, 100% calc(100% - 20px), calc(100% - 20px) 100%, 0 100%);
+            position: relative;
+        }
+        .modal-content::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 2px;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-magenta));
+        }
+
+        .modal-title {
+            color: var(--accent-cyan);
+            margin-bottom: 1.5rem;
+            font-size: 1.5rem;
+        }
+
+        .form-group { margin-bottom: 1.5rem; }
+        .form-group label {
+            display: block;
+            font-size: 0.8rem;
+            color: var(--text-dim);
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+        }
+        .form-control {
+            width: 100%;
+            background: #111118;
+            border: 1px solid #2a2a35;
+            color: var(--text-main);
+            font-family: var(--font-mono);
+            padding: 0.75rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .form-control:focus {
+            border-color: var(--accent-magenta);
+        }
+        
+        .score-display {
+            font-family: var(--font-display);
+            font-size: 2.5rem;
+            color: var(--accent-magenta);
+            text-align: center;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+        input[type="range"] {
+            width: 100%;
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 12px;
+            background: var(--accent-magenta);
+            cursor: pointer;
+            margin-top: -10px;
+            clip-path: polygon(0 0, 100% 50%, 0 100%);
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #2a2a35;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 1rem;
+            margin-top: 2rem;
+        }
+        .btn-cancel, .btn-save {
+            flex: 1;
+            padding: 1rem;
+            font-weight: 700;
+            min-height: 44px;
+        }
+        .btn-cancel {
+            border: 1px solid var(--text-dim);
+            color: var(--text-dim);
+        }
+        .btn-cancel:hover { background: rgba(255,255,255,0.05); }
+        .btn-save {
+            background-color: var(--accent-magenta);
+            color: var(--bg-base);
+            border: none;
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+        .btn-save:hover { box-shadow: 0 0 15px var(--accent-magenta); }
+
+        /* Loader */
+        .loader-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg-base);
+            z-index: 3000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 0.5s;
+        }
+        .loader-text {
+            font-family: var(--font-display);
+            color: var(--accent-cyan);
+            font-size: 2rem;
+            animation: pulse 1.5s infinite;
+        }
+
+        /* Utilities & Animations */
+        .empty-state {
+            padding: 2rem;
+            text-align: center;
+            color: var(--text-dim);
+            font-style: italic;
+            border: 1px dashed #2a2a35;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+        @keyframes pulse {
+            0%, 100% { text-shadow: 0 0 10px var(--accent-cyan); opacity: 1; }
+            50% { text-shadow: 0 0 2px var(--accent-cyan); opacity: 0.5; }
+        }
+        @keyframes slideUpFade {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Mobile Adjustments */
+        @media (max-width: 600px) {
+            .log-entry {
+                grid-template-columns: auto 1fr auto;
+                grid-template-areas: 
+                    "score tag delete"
+                    "score note delete"
+                    "score date delete";
+                gap: 0.25rem 1rem;
+            }
+            .log-score { grid-area: score; font-size: 1.5rem;}
+            .log-skill-tag { grid-area: tag; justify-self: start; }
+            .log-note-text { grid-area: note; }
+            .log-date { grid-area: date; }
+            .delete-btn { grid-area: delete; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Loading Screen -->
+    <div class="loader-overlay" id="loader">
+        <div class="loader-text">INIT_SYS...</div>
+    </div>
+
+    <div class="container">
+        <!-- Header -->
+        <header>
+            <div class="logo-area">
+                <h1>SYS.TRK</h1>
+                <div class="sys-status">DB_SYNC: ACTIVE // USER: ANON</div>
+            </div>
+            <div class="global-tally-container">
+                <div class="global-tally-label">TOTAL SESSIONS</div>
+                <div class="tally-marks" id="global-tally">
+                    <!-- Tally marks injected via JS -->
+                </div>
+            </div>
+        </header>
+
+        <!-- Navigation -->
+        <nav class="tracker-nav" id="tracker-nav">
+            <!-- Nav buttons injected via JS -->
+        </nav>
+
+        <!-- Main Dashboard -->
+        <main>
+            <div class="dashboard-grid" id="dashboard-grid">
+                <!-- Skill cards injected via JS -->
+            </div>
+        </main>
+
+        <!-- Log Section -->
+        <section class="log-section">
+            <div class="log-header">
+                <h3>// SESSION_LOG</h3>
+                <select class="filter-select" id="log-filter">
+                    <!-- Options injected via JS -->
+                </select>
+            </div>
+            <div class="log-list" id="log-list">
+                <!-- Log entries injected via JS -->
+            </div>
+        </section>
+    </div>
+
+    <!-- Add Entry Modal -->
+    <div class="modal-overlay" id="entry-modal">
+        <div class="modal-content">
+            <h2 class="modal-title" id="modal-title">ADD_ENTRY</h2>
+            <form id="entry-form">
+                <input type="hidden" id="form-skill-id">
+                
+                <div class="form-group">
+                    <label for="form-date">DATE</label>
+                    <input type="date" id="form-date" class="form-control" required>
+                </div>
+                
+                <div class="form-group">
+                    <label>SCORE [1-10]</label>
+                    <div class="score-display" id="score-display">5</div>
+                    <input type="range" id="form-score" min="1" max="10" value="5" step="1">
+                </div>
+                
+                <div class="form-group">
+                    <label for="form-note">FIELD_NOTES (OPTIONAL)</label>
+                    <textarea id="form-note" class="form-control" rows="3" placeholder="Enter session details..."></textarea>
+                </div>
+                
+                <div class="modal-actions">
+                    <button type="button" class="btn-cancel" id="btn-cancel">CANCEL</button>
+                    <button type="submit" class="btn-save">COMMIT</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs (Compat version for simple CDN usage) -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. CONFIGURATION & SCALABILITY
+         * ============================================================================
+         * To add new trackers, simply update TRACKERS and SKILLS.
+         * The UI will automatically generate tabs, cards, and filters.
+         */
+        const TRACKERS = [
+            { id: 'communication', name: 'Communication', icon: '🗣️' }
+            // Future additions:
+            // { id: 'cs-core', name: 'CS Core', icon: '🧠' },
+            // { id: 'gate', name: 'GATE', icon: '📘' }
+        ];
+
+        const SKILLS = {
+            'communication': [
+                { id: 'interview', name: 'Interview Prep' },
+                { id: 'storytelling', name: 'Storytelling' },
+                { id: 'explaining', name: 'Explaining Topics' },
+                { id: 'english', name: 'English' }
+            ]
+            // Future additions:
+            // 'cs-core': [
+            //     { id: 'os', name: 'Operating Systems' },
+            //     { id: 'dbms', name: 'DBMS' }, ...
+            // ]
+        };
+
+        /**
+         * ============================================================================
+         * 2. FIREBASE INITIALIZATION
+         * ============================================================================
+         * REPLACE THIS OBJECT WITH YOUR FIREBASE CONFIG
+         */
+        const firebaseConfig = {
+            // apiKey: "AIzaSyYourApiKeyHere...",
+            // authDomain: "your-project-id.firebaseapp.com",
+            // databaseURL: "https://your-project-id-default-rtdb.firebaseio.com",
+            // projectId: "your-project-id",
+            // storageBucket: "your-project-id.appspot.com",
+            // messagingSenderId: "123456789",
+            // appId: "1:123456789:web:abcdef"
+        };
+
+        // Fallback for demo purposes if config is missing (will fail gracefully)
+        if (!firebaseConfig.apiKey) {
+            console.warn("Firebase not configured. Please add your config object.");
+            document.querySelector('.sys-status').innerText = "DB_SYNC: OFFLINE // NO CONFIG";
+            document.querySelector('.sys-status').style.color = "var(--accent-red)";
+        } else {
+            firebase.initializeApp(firebaseConfig);
+        }
+
+        let dbRef = null;
+
+        /**
+         * ============================================================================
+         * 3. APPLICATION STATE
+         * ============================================================================
+         */
+        const state = {
+            currentTracker: TRACKERS[0].id,
+            filterSkill: 'all',
+            entries: [], // Array of { id, trackerId, skillId, date, score, note, timestamp }
+            authReady: false,
+            dataReady: false
+        };
+
+        // DOM Elements
+        const DOM = {
+            nav: document.getElementById('tracker-nav'),
+            grid: document.getElementById('dashboard-grid'),
+            logFilter: document.getElementById('log-filter'),
+            logList: document.getElementById('log-list'),
+            globalTally: document.getElementById('global-tally'),
+            modal: document.getElementById('entry-modal'),
+            form: document.getElementById('entry-form'),
+            loader: document.getElementById('loader'),
+            scoreInput: document.getElementById('form-score'),
+            scoreDisplay: document.getElementById('score-display'),
+            btnCancel: document.getElementById('btn-cancel')
+        };
+
+        /**
+         * ============================================================================
+         * 4. AUTH & DATA FETCHING
+         * ============================================================================
+         */
+        async function initApp() {
+            if (!firebaseConfig.apiKey) {
+                removeLoader();
+                renderUI();
+                return;
+            }
+
+            try {
+                // Anonymous Auth
+                await firebase.auth().signInAnonymously();
+                state.authReady = true;
+
+                // Set up real-time listener
+                dbRef = firebase.database().ref('entries');
+                dbRef.on('value', (snapshot) => {
+                    const data = snapshot.val();
+                    const rawEntries = [];
+                    if (data) {
+                        Object.keys(data).forEach(key => {
+                            rawEntries.push({ id: key, ...data[key] });
+                        });
+                    }
+                    // Sort descending by date, then timestamp fallback
+                    rawEntries.sort((a, b) => {
+                        const dateDiff = new Date(b.date) - new Date(a.date);
+                        if (dateDiff !== 0) return dateDiff;
+                        return b.timestamp - a.timestamp;
+                    });
+                    
+                    state.entries = rawEntries;
+                    state.dataReady = true;
+                    
+                    removeLoader();
+                    renderUI();
+                }, (error) => {
+                    console.error("Firebase read failed:", error);
+                    alert("Database connection error.");
+                });
+            } catch (error) {
+                console.error("Auth failed:", error);
+                document.querySelector('.sys-status').innerText = "AUTH: FAILED";
+                removeLoader();
+            }
+        }
+
+        function removeLoader() {
+            DOM.loader.style.opacity = '0';
+            setTimeout(() => DOM.loader.style.display = 'none', 500);
+        }
+
+        /**
+         * ============================================================================
+         * 5. RENDERING LOGIC
+         * ============================================================================
+         */
+        function renderUI() {
+            renderNav();
+            renderGrid();
+            renderFilter();
+            renderLog();
+            renderGlobalTally();
+        }
+
+        function renderNav() {
+            DOM.nav.innerHTML = '';
+            TRACKERS.forEach(tracker => {
+                const btn = document.createElement('button');
+                btn.className = `nav-btn ${tracker.id === state.currentTracker ? 'active' : ''}`;
+                btn.innerHTML = `${tracker.icon} ${tracker.name}`;
+                btn.onclick = () => {
+                    state.currentTracker = tracker.id;
+                    state.filterSkill = 'all'; // Reset filter on tracker change
+                    renderUI();
+                };
+                DOM.nav.appendChild(btn);
+            });
+        }
+
+        function renderGrid() {
+            DOM.grid.innerHTML = '';
+            const skills = SKILLS[state.currentTracker] || [];
+            
+            skills.forEach((skill, index) => {
+                // Filter entries for this specific skill
+                const skillEntries = state.entries
+                    .filter(e => e.trackerId === state.currentTracker && e.skillId === skill.id)
+                    .sort((a, b) => new Date(a.date) - new Date(b.date)); // Ascending for sparkline
+
+                const total = skillEntries.length;
+                const avg = total > 0 
+                    ? (skillEntries.reduce((sum, e) => sum + parseInt(e.score), 0) / total).toFixed(1) 
+                    : '-';
+                
+                // Get last 10 for sparkline
+                const recent10 = skillEntries.slice(-10);
+                const sparklineSVG = generateSparkline(recent10.map(e => parseInt(e.score)));
+                
+                // Get last note
+                const lastEntryWithNote = [...skillEntries].reverse().find(e => e.note && e.note.trim() !== '');
+                const lastNoteStr = lastEntryWithNote ? lastEntryWithNote.note : 'No notes recorded yet.';
+
+                const card = document.createElement('div');
+                card.className = 'skill-card';
+                card.style.animationDelay = `${index * 0.1}s`;
+                
+                card.innerHTML = `
+                    <div class="card-header">
+                        <div class="card-title">${skill.name}</div>
+                        <div class="card-stats">
+                            <span class="stat-value">${total}</span>
+                            <span class="stat-label">SESSIONS</span>
+                        </div>
+                        <div class="card-stats" style="margin-left:1rem;">
+                            <span class="stat-value">${avg}</span>
+                            <span class="stat-label">AVG SCORE</span>
+                        </div>
+                    </div>
+                    <div class="sparkline-container">
+                        ${sparklineSVG}
+                    </div>
+                    <div class="last-note">${lastNoteStr}</div>
+                    <button class="add-btn" onclick="openModal('${skill.id}', '${skill.name}')">+ ADD LOG</button>
+                `;
+                
+                DOM.grid.appendChild(card);
+            });
+        }
+
+        function renderFilter() {
+            const skills = SKILLS[state.currentTracker] || [];
+            DOM.logFilter.innerHTML = `<option value="all">ALL SKILLS</option>`;
+            skills.forEach(skill => {
+                const opt = document.createElement('option');
+                opt.value = skill.id;
+                opt.textContent = skill.name.toUpperCase();
+                if (state.filterSkill === skill.id) opt.selected = true;
+                DOM.logFilter.appendChild(opt);
+            });
+        }
+
+        function renderLog() {
+            DOM.logList.innerHTML = '';
+            
+            // Filter by current tracker, and optionally by specific skill
+            const filteredEntries = state.entries.filter(e => {
+                if (e.trackerId !== state.currentTracker) return false;
+                if (state.filterSkill !== 'all' && e.skillId !== state.filterSkill) return false;
+                return true;
+            });
+
+            if (filteredEntries.length === 0) {
+                DOM.logList.innerHTML = `<div class="empty-state">No records found. Awaiting data...</div>`;
+                return;
+            }
+
+            const skillsMap = {};
+            (SKILLS[state.currentTracker]||[]).forEach(s => skillsMap[s.id] = s.name);
+
+            filteredEntries.forEach(entry => {
+                const el = document.createElement('div');
+                el.className = 'log-entry';
+                
+                // Format date nice
+                const dateObj = new Date(entry.date);
+                const dateStr = isNaN(dateObj) ? entry.date : dateObj.toLocaleDateString(undefined, { month: 'short', day: '2-digit', year: 'numeric' });
+
+                el.innerHTML = `
+                    <div class="log-score">${entry.score}</div>
+                    <div>
+                        <span class="log-skill-tag">${(skillsMap[entry.skillId] || 'UNKNOWN').toUpperCase()}</span>
+                        <div class="log-note-text">${entry.note || '<i>No note</i>'}</div>
+                    </div>
+                    <div class="log-date">${dateStr}</div>
+                    <button class="delete-btn" onclick="deleteEntry('${entry.id}')" aria-label="Delete">×</button>
+                `;
+                DOM.logList.appendChild(el);
+            });
+        }
+
+        function renderGlobalTally() {
+            const total = state.entries.length;
+            DOM.globalTally.innerHTML = '';
+            
+            if (total === 0) {
+                DOM.globalTally.innerHTML = '<span style="color:var(--text-dim);font-size:0.8rem;">0</span>';
+                return;
+            }
+
+            const groupsOfFive = Math.floor(total / 5);
+            const remainder = total % 5;
+
+            // Helper to generate SVG for tally
+            const createTallySVG = (count) => {
+                let lines = '';
+                // 4 vertical lines
+                for (let i = 0; i < Math.min(count, 4); i++) {
+                    lines += `<line x1="${4 + i*4}" y1="2" x2="${4 + i*4}" y2="22" />`;
+                }
+                // 1 diagonal line for the 5th
+                if (count === 5) {
+                    lines += `<line x1="0" y1="20" x2="20" y2="4" stroke-width="2.5" />`;
+                }
+                return `<svg class="tally-group" viewBox="0 0 20 24">${lines}</svg>`;
+            };
+
+            for (let i = 0; i < groupsOfFive; i++) {
+                DOM.globalTally.innerHTML += createTallySVG(5);
+            }
+            if (remainder > 0) {
+                DOM.globalTally.innerHTML += createTallySVG(remainder);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. SVG SPARKLINE GENERATOR
+         * ============================================================================
+         */
+        function generateSparkline(scores) {
+            if (!scores || scores.length === 0) {
+                // Empty state flatline
+                return `<svg class="sparkline" viewBox="0 0 100 40" preserveAspectRatio="none">
+                            <polyline points="0,35 100,35" stroke="#2a2a35" />
+                        </svg>`;
+            }
+
+            const width = 100;
+            const height = 30; // Leave padding for stroke
+            const yOffset = 5;
+
+            if (scores.length === 1) {
+                const y = height - ((scores[0] - 1) / 9) * height + yOffset;
+                return `<svg class="sparkline" viewBox="0 0 100 40" preserveAspectRatio="none">
+                            <circle cx="50" cy="${y}" r="3" />
+                        </svg>`;
+            }
+
+            let points = [];
+            const step = width / (scores.length - 1);
+
+            scores.forEach((score, i) => {
+                const x = (i * step).toFixed(1);
+                // Map score 1-10 to Y coords (inverted, 10 is top)
+                const y = (height - ((score - 1) / 9) * height + yOffset).toFixed(1);
+                points.push(`${x},${y}`);
+            });
+
+            // Calculate last point for the glowing dot
+            const lastScore = scores[scores.length - 1];
+            const lastX = width;
+            const lastY = (height - ((lastScore - 1) / 9) * height + yOffset).toFixed(1);
+
+            return `
+                <svg class="sparkline" viewBox="0 0 100 40" preserveAspectRatio="none">
+                    <polyline points="${points.join(' ')}" />
+                    <circle cx="${lastX}" cy="${lastY}" r="3" />
+                </svg>
+            `;
+        }
+
+        /**
+         * ============================================================================
+         * 7. INTERACTIONS & CRUD
+         * ============================================================================
+         */
+        
+        // Modal Handlers
+        window.openModal = function(skillId, skillName) {
+            document.getElementById('form-skill-id').value = skillId;
+            document.getElementById('modal-title').innerText = `ADD // ${skillName.toUpperCase()}`;
+            
+            // Set today's date
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('form-date').value = today;
+            
+            // Reset score & note
+            DOM.scoreInput.value = 5;
+            DOM.scoreDisplay.innerText = 5;
+            document.getElementById('form-note').value = '';
+
+            DOM.modal.classList.add('active');
+        };
+
+        window.closeModal = function() {
+            DOM.modal.classList.remove('active');
+        };
+
+        DOM.btnCancel.addEventListener('click', closeModal);
+        
+        DOM.scoreInput.addEventListener('input', (e) => {
+            DOM.scoreDisplay.innerText = e.target.value;
+        });
+
+        // Filter Handler
+        DOM.logFilter.addEventListener('change', (e) => {
+            state.filterSkill = e.target.value;
+            renderLog();
+        });
+
+        // Form Submit (Create Entry)
+        DOM.form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!dbRef && firebaseConfig.apiKey) {
+                alert("Database not connected yet.");
+                return;
+            }
+
+            const skillId = document.getElementById('form-skill-id').value;
+            const date = document.getElementById('form-date').value;
+            const score = parseInt(DOM.scoreInput.value, 10);
+            const note = document.getElementById('form-note').value;
+
+            const newEntry = {
+                trackerId: state.currentTracker,
+                skillId: skillId,
+                date: date,
+                score: score,
+                note: note,
+                timestamp: firebase.database.ServerValue ? firebase.database.ServerValue.TIMESTAMP : Date.now()
+            };
+
+            if (firebaseConfig.apiKey && dbRef) {
+                try {
+                    await dbRef.push(newEntry);
+                    closeModal();
+                } catch (err) {
+                    console.error("Write failed:", err);
+                    alert("Failed to save entry. Check permissions.");
+                }
+            } else {
+                // Mock behavior if no config
+                newEntry.id = 'mock_' + Date.now();
+                newEntry.timestamp = Date.now();
+                state.entries.unshift(newEntry);
+                closeModal();
+                renderUI();
+            }
+        });
+
+        // Delete Entry
+        window.deleteEntry = async function(id) {
+            if (confirm("Execute deletion of this record?")) {
+                if (firebaseConfig.apiKey && dbRef) {
+                    try {
+                        await dbRef.child(id).remove();
+                    } catch (err) {
+                        console.error("Delete failed:", err);
+                        alert("Failed to delete entry.");
+                    }
+                } else {
+                    // Mock behavior
+                    state.entries = state.entries.filter(e => e.id !== id);
+                    renderUI();
+                }
+            }
+        };
+
+        // Bootstrap App
+        window.onload = initApp;
+
+    </script>
+</body>
+</html>
